@@ -21,9 +21,17 @@ cmake ..
 make
 ```
 
+To run the tests, from `build/`:
+
+```bash
+cmake -DBUILD_TESTS=ON ..
+make
+ctest --output-on-failure
+```
+
 Run the program with the path to the image (must be .png) and the number of colors it should be reduced to.
 
 ```bash
 # Example:
-cq.exe ../test-image.png 8 
+./src/cq ../test-image.png 8 
 ```

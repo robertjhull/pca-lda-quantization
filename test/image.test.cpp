@@ -5,42 +5,24 @@
 
 #include "src/shared.h"
 #include "src/image.h"
+#include "src/lodepng.h"
 
 TEST_CASE("Import .png and convert to Eigen Matrix", "[png_import]")
 {
-    using Catch::Matchers::WithinAbs;
+    const std::vector<unsigned char> rgb = {195, 134, 81, 178, 139, 80, 1, 2, 3,
+                                            4, 5, 6, 7, 8, 9, 200, 195, 198};
+    REQUIRE(lodepng::encode("import_test.png", rgb, 3, 2, LCT_RGB) == 0);
 
-    MatrixRgb mat;
     unsigned width, height;
-    std::string target_file_path = "../test/testimage.png";
+    MatrixRgb mat = import_png_as_matrix("import_test.png", width, height);
 
-    mat = import_png_as_matrix(target_file_path.c_str(), width, height);
-
-    double pixel_1_red = 195.0;
-    double pixel_1_green = 134.0;
-    double pixel_1_blue = 81.0;
-
-    double pixel_2_red = 178.0;
-    double pixel_2_green = 139.0;
-    double pixel_2_blue = 80.0;
-
-    double pixel_6_red = 200.0;
-    double pixel_6_green = 195.0;
-    double pixel_6_blue = 198.0;
-
-    CHECK_THAT(mat.row(0)(0), WithinAbs(pixel_1_red, 0.1));
-    CHECK_THAT(mat.row(0)(1), WithinAbs(pixel_1_green, 0.1));
-    CHECK_THAT(mat.row(0)(2), WithinAbs(pixel_1_blue, 0.1));
-
-    CHECK_THAT(mat.row(1)(0), WithinAbs(pixel_2_red, 0.1));
-    CHECK_THAT(mat.row(1)(1), WithinAbs(pixel_2_green, 0.1));
-    CHECK_THAT(mat.row(1)(2), WithinAbs(pixel_2_blue, 0.1));
-
-    CHECK_THAT(mat.row(5)(0), WithinAbs(pixel_6_red, 0.1));
-    CHECK_THAT(mat.row(5)(1), WithinAbs(pixel_6_green, 0.1));
-    CHECK_THAT(mat.row(5)(2), WithinAbs(pixel_6_blue, 0.1));
-
-    CHECK(mat.rows() == width * height);
+    CHECK(width == 3);
+    CHECK(height == 2);
+    REQUIRE(mat.rows() == 6);
+    for (unsigned i = 0; i < rgb.size(); ++i)
+    {
+        CHECK(mat(i / 3, i % 3) == rgb[i]);
+    }
 }
 
 TEST_CASE("Convert Eigen matrix to vector<unsigned char>", "[matrix_to_vector]")

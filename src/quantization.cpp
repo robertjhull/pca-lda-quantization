@@ -1,7 +1,6 @@
 #include "pch/cqt_pch.h"
 
 #include "shared.h"
-#include "dither.h"
 #include "quantization.h"
 #include "palette.h"
 #include "log.h"
@@ -205,7 +204,7 @@ void quantize(MatrixRgb &originalImage, const Options &options)
 {
     std::vector<PixelSubset> subsets;
 
-    LogInfo(options, (FILENAME | DIMENSIONS | TARGET_NCOLORS | TARGET_PALETTE));
+    LogInfo(options, (FILENAME | DIMENSIONS | TARGET_NCOLORS));
 
 #ifdef LOG_TIME
     std::chrono::_V2::system_clock::time_point start, stop;

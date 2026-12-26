@@ -14,6 +14,7 @@ FetchContent_Declare(
   GIT_TAG 3147391d946bb4b6c68edd901f2add6ac1f31f8c 
 )
 set(EIGEN_BUILD_TESTING OFF)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)  # or Eigen adds its own ~900 tests to ctest
 FetchContent_MakeAvailable(eigen)
 
 option(BUILD_TESTS "Build the tests" OFF)
