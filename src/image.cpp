@@ -33,7 +33,7 @@ MatrixRgb import_png_as_matrix(const char *filename, unsigned &width, unsigned &
 
     if (error)
     {
-        std::cout << "decoder error " << error << ": " << lodepng_error_text(error) << std::endl;
+        throw std::runtime_error(std::string("Could not load ") + filename + ": " + lodepng_error_text(error));
     }
 
     return to_matrix(image);
