@@ -8,11 +8,11 @@ Reduces amount of colors in an image while attempting to retain image quality.
 
 **16 colors**
 
-![The same photo reduced to 16 colors](images/parrots-16.png)
+![The same photo reduced to 16 colors, with the palette below](images/parrots-16.png)
 
 **8 colors**
 
-![The same photo reduced to 8 colors](images/parrots-8.png)
+![The same photo reduced to 8 colors, with the palette below](images/parrots-8.png)
 
 ## Building
 
@@ -27,8 +27,8 @@ cmake --build build
 
 ## Running
 
-Pass a PNG and the number of colors (1 to 256). The result is saved as `output.png` in the current directory.
+Pass a PNG and the number of colors (1 to 256). Add `--palette` to show the palette as color squares below the image. The result is saved as `output.png` in the current directory.
 
 ```bash
-./build/cq image.png 8
+./build/cq images/parrots.png 16 --palette
 ```

@@ -38,4 +38,8 @@ std::vector<Pixel> get_reduced_palette(const std::vector<PixelSubset> &subsets);
 Pixel find_closest_pixel_value(const Pixel &targetColor, const std::vector<Pixel> &colorPalette);
 void map_to_palette(MatrixRgb &originalImage, const std::vector<Pixel> &palette);
 
-void quantize(MatrixRgb &originalImage, const Options &options);
+// Adds one square per palette color below the image and grows height to match.
+void append_palette(MatrixRgb &image, unsigned width, unsigned &height, std::vector<Pixel> palette);
+
+// Reduces the image in place and returns the palette it used.
+std::vector<Pixel> quantize(MatrixRgb &originalImage, const Options &options);

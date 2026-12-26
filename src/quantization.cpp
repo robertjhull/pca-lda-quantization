@@ -219,11 +219,42 @@ void map_to_palette(MatrixRgb &originalImage, const std::vector<Pixel> &palette)
     }
 }
 
+void append_palette(MatrixRgb &image, unsigned width, unsigned &height, std::vector<Pixel> palette)
+{
+    // Darkest first, weighting the channels by how bright the eye finds them (Rec. 709).
+    const Eigen::Vector3d luma(0.2126, 0.7152, 0.0722);
+    std::sort(palette.begin(), palette.end(), [&luma](const Pixel &a, const Pixel &b)
+              { return a.dot(luma) < b.dot(luma); });
+
+    const unsigned count = palette.size();
+
+    // Squares share the width, at most 1/8 of it each. Narrow images wrap onto more rows.
+    const unsigned side = std::max(1u, std::min(width / count, width / 8));
+    const unsigned columns = std::min(width / side, count);
+    const unsigned rows = (count + columns - 1) / columns;
+    const unsigned left = (width - columns * side) / 2;
+
+    // New rows start white.
+    image.conservativeResize((height + rows * side) * width, Eigen::NoChange);
+    image.bottomRows(rows * side * width).setConstant(255);
+
+    for (unsigned i = 0; i < count; ++i)
+    {
+        const unsigned x = left + (i % columns) * side;
+        const unsigned y = height + (i / columns) * side;
+
+        for (unsigned line = 0; line < side; ++line)
+            image.middleRows((y + line) * width + x, side).rowwise() = palette[i];
+    }
+
+    height += rows * side;
+}
+
 /*
     Color quantization method based on principal component analysis and linear discriminant analysis
     for palette-based image generation.
 */
-void quantize(MatrixRgb &originalImage, const Options &options)
+std::vector<Pixel> quantize(MatrixRgb &originalImage, const Options &options)
 {
     std::cout << "Image: " << options.filename << std::endl;
     std::cout << "Dimensions: " << options.width << "x" << options.height << "px" << std::endl;
@@ -245,4 +276,6 @@ void quantize(MatrixRgb &originalImage, const Options &options)
     map_to_palette(originalImage, palette);
 
     std::cout << "Finished." << std::endl;
+
+    return palette;
 }

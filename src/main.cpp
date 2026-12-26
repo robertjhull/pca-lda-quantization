@@ -7,9 +7,11 @@
 
 int main(int argc, char *argv[])
 {
-    if (argc != 3)
+    const bool showPalette = argc == 4 && std::string(argv[3]) == "--palette";
+
+    if (argc != 3 && !showPalette)
     {
-        std::cerr << "Usage: cq <path-to-image.png> <number-of-colors>\n";
+        std::cerr << "Usage: cq <path-to-image.png> <number-of-colors> [--palette]\n";
         return 1;
     }
 
@@ -28,7 +30,10 @@ int main(int argc, char *argv[])
     {
         MatrixRgb image = import_png_as_matrix(options.filename.c_str(), options.width, options.height);
 
-        quantize(image, options);
+        const std::vector<Pixel> palette = quantize(image, options);
+
+        if (showPalette)
+            append_palette(image, options.width, options.height, palette);
 
         return write_image_to_file(options.outputFileName.c_str(), image, options.width, options.height);
     }

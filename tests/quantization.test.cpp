@@ -192,3 +192,27 @@ TEST_CASE("Get reduced palette", "[reduce_palette]")
     CHECK(palette[0][1] == 75);
     CHECK(palette[0][2] == 50);
 }
+
+TEST_CASE("Palette squares are added below the image", "[append_palette]")
+{
+    const std::vector<Pixel> palette = {Eigen::RowVector3d(255, 0, 0), Eigen::RowVector3d(0, 0, 255)};
+
+    // Wide: two 2px squares, centered. Narrow: one 1px square per row.
+    for (unsigned width : {16u, 1u})
+    {
+        unsigned height = 3;
+        MatrixRgb image = MatrixRgb::Zero(width * height, 3);
+
+        append_palette(image, width, height, palette);
+
+        const unsigned side = width == 16 ? 2 : 1;
+        CHECK(height == 5); // one row of 2px squares, or two rows of 1px
+        REQUIRE(image.rows() == width * height);
+        CHECK(image.topRows(width * 3).isZero());
+
+        const unsigned first = width == 16 ? 3 * width + 6 : 3;
+        const unsigned second = width == 16 ? first + side : 4;
+        CHECK(image.row(first) == palette[1]); // darkest first: blue, then red
+        CHECK(image.row(second) == palette[0]);
+    }
+}
