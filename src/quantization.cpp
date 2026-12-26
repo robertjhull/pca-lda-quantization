@@ -55,63 +55,41 @@ Eigen::VectorXd calculate_pca_scores(const PixelSubset &targetSubset)
 
 /*
  * Find the optimal cutting point in a sorted list of PCA scores based on comparing maximum separability.
+ *
+ * Separability G(d) of point d* is defined as:
+ *
+ *     G(d) = w_1(d) * w_2(d) * (m_1(d) - m_2(d))^2
+ *
+ * Where w_1(d) and m_1(d) are the number of pixels having a PCA score less than or equal to d* and the
+ * mean of these scores, respectively. Similarly, w_2(d) and m_2(d) are the number of pixels having a PCA
+ * score greater than d* and the mean of these scores, respectively.
+ *
+ * Returns the index of the last score on the left side of the cut.
  */
 int find_cutting_point_index(const Eigen::VectorXd &sortedPcaScores)
 {
-    unsigned index;
-    double point;
-    unsigned l = 0, r = sortedPcaScores.size();
+    const Eigen::Index count = sortedPcaScores.size();
+    const double total = sortedPcaScores.sum();
+    double sum = 0, bestSeparability = -1;
+    int bestIndex = 0;
 
-    /*
-     * Separability G(d) of point d* is defined as:
-     *
-     *     G(d) = w_1(d) * w_2(d) * (m_1(d) - m_2(d))^2
-     *
-     * Where w_1(d) and m_2(d) are the number of pixels having a PCA score less than or equal to d* and the
-     * mean of these scores, respectively. Similarly, w_2(d) and m_2(d) are the number of pixels having a PCA
-     * score greater than d* and the mean of these scores, respectively.
-     */
-    auto separability = [&sortedPcaScores](unsigned i)
+    // Try every cut once, keeping a running sum of the left side.
+    for (Eigen::Index i = 0; i + 1 < count; ++i)
     {
-        int n_w1 = i + 1;
-        int n_w2 = sortedPcaScores.size() - n_w1;
+        sum += sortedPcaScores(i);
 
-        if (n_w2 == 0)
-            return 0.0;
+        double w1 = i + 1, w2 = count - w1;
+        double diff = sum / w1 - (total - sum) / w2;
+        double separability = w1 * w2 * diff * diff;
 
-        double d_m1 = sortedPcaScores.head(n_w1).mean();
-        double d_m2 = sortedPcaScores.tail(n_w2).mean();
-
-        return n_w1 * n_w2 * pow(d_m1 - d_m2, 2);
-    };
-
-    /*
-     * Finds max separability by binary search. The PCA scores have a clear "peak" in the sorted vector which
-     * is found by comparing neighbor separability scores.
-     */
-    while (l < r)
-    {
-        index = static_cast<unsigned>((r + l) / 2);
-
-        point = separability(index);
-
-        if (index < r && point < separability(index + 1))
+        if (separability > bestSeparability)
         {
-            l = index;
-        }
-
-        else if (index > l && point < separability(index - 1))
-        {
-            r = index;
-        }
-
-        else
-        {
-            return index;
+            bestSeparability = separability;
+            bestIndex = i;
         }
     }
 
-    return 0;
+    return bestIndex;
 }
 
 // TODO: cleanup
@@ -177,6 +155,10 @@ void partition(std::vector<PixelSubset> &subsets)
     // idea: store indices of subsets and use those speed up palette mapping
     int subsetIndex = determine_optimal_subset(subsets);
 
+    // Nothing left to split: every group is a single color.
+    if (!(subsets[subsetIndex].largestEigenvalue > 0))
+        return;
+
     Eigen::VectorXd pcaScores = calculate_pca_scores(subsets[subsetIndex]);
 
     MatrixRgb sortedPixels;
@@ -184,7 +166,7 @@ void partition(std::vector<PixelSubset> &subsets)
 
     sort_data_by_pca_score(subsets[subsetIndex].data, pcaScores, sortedPixels, sortedPcaScores);
 
-    int cuttingPointIndex = find_cutting_point_index(pcaScores);
+    int cuttingPointIndex = find_cutting_point_index(sortedPcaScores) + 1;
 
     PixelSubset pixelSubsetA, pixelSubsetB;
     pixelSubsetA.data = sortedPixels.topRows(cuttingPointIndex);
