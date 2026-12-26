@@ -7,7 +7,7 @@ Experimenting with color quantization utilizing a combination of Principal Compo
 
 ## Prerequisites
 
-- CMake (minimum v3.10).
+- CMake (minimum v3.14).
 - C++ compiler that supports C++17 standard.
 
 ## Building
@@ -33,5 +33,5 @@ Run the program with the path to the image (must be .png) and the number of colo
 
 ```bash
 # Example:
-./src/cq ../test-image.png 8 
+./cq ../test-image.png 8 
 ```

@@ -1,35 +1,24 @@
-#include "pch/cqt_pch.h"
-#include "shared.h"
-#include "lodepng.h"
+#include <cassert>
+#include <iostream>
+#include <stdexcept>
+
 #include "image.h"
+#include "lodepng.h"
 
 // Flatten the image by concatenating the RGB values of each pixel row-wise, resulting in
 // a matrix where each row represents a pixel and each column represents a color channel.
-MatrixRgb to_matrix(std::vector<unsigned char> rgbImage)
+MatrixRgb to_matrix(const std::vector<unsigned char> &rgbImage)
 {
-    const int rows = rgbImage.size() / 3;
-    const int cols = 3;
-
-    Eigen::Map<MatrixXuc> result(rgbImage.data(), rows, cols);
+    Eigen::Map<const MatrixXuc> result(rgbImage.data(), rgbImage.size() / 3, 3);
 
     return result.cast<double>();
 }
 
 MatrixRgb import_png_as_matrix(const char *filename, unsigned &width, unsigned &height)
 {
-    std::vector<unsigned char> png;
-    std::vector<unsigned char> image; // the raw pixels
-    lodepng::State state;             // optionally customize this
+    std::vector<unsigned char> image; // 3 bytes per pixel (no alpha), ordered RGBRGB...
 
-    state.info_raw.colortype = LCT_RGB; // RGB format (no alpha channel)
-
-    unsigned error = lodepng::load_file(png, filename); // load image with given filename
-
-    if (!error)
-    {
-        // Decode pixels into the vector `image`, 3 bytes per pixel, ordered RGBRGB...
-        error = lodepng::decode(image, width, height, state, png);
-    }
+    unsigned error = lodepng::decode(image, width, height, filename, LCT_RGB);
 
     if (error)
     {

@@ -1,6 +1,5 @@
 # CMake build files
 build/
-/test/build/
 
 # Ignore editor backup files
 *~
@@ -43,5 +42,4 @@ build/
 *.html
 
 .vscode/
-subprojects/
 extern/

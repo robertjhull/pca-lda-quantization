@@ -1,8 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "src/shared.h"
-#include "src/quantization.h"
+#include "quantization.h"
 
 TEST_CASE("Calculate covariance matrix", "[covariance_matrix]")
 {
@@ -115,4 +114,81 @@ TEST_CASE("Sort PCA scores and data matrix", "[sorting_by_pca]")
     CHECK((z.row(3)(0) == 1 && z.row(3)(1) == 2 && z.row(3)(2) == 5));
     CHECK((z.row(4)(0) == 4 && z.row(4)(1) == 2 && z.row(4)(2) == 7));
     CHECK((z.row(5)(0) == 0 && z.row(5)(1) == 7 && z.row(5)(2) == 8));
+}
+
+TEST_CASE("Cut large uneven scores at the gap", "[cutting_point]")
+{
+    // Big enough to overflow an int w1 * w2.
+    const int n = 100000;
+    Eigen::VectorXd scores(n);
+    for (int i = 0; i < n; ++i)
+        scores(i) = i < n / 10 ? i * 1e-4 : 100 + i * 1e-4;
+
+    CHECK(find_cutting_point_index(scores) == n / 10 - 1);
+}
+
+TEST_CASE("Red and blue split into red and blue", "[partition]")
+{
+    std::vector<PixelSubset> subsets(1);
+    subsets[0].data.resize(64, 3);
+    for (int i = 0; i < 64; ++i)
+        subsets[0].data.row(i) = i % 8 < 4 ? Eigen::RowVector3d(255, 0, 0) : Eigen::RowVector3d(0, 0, 255);
+
+    partition(subsets);
+
+    REQUIRE(subsets.size() == 2);
+    for (const PixelSubset &subset : subsets)
+    {
+        CHECK(subset.data.rows() == 32);
+        CHECK(subset.data.colwise().minCoeff() == subset.data.colwise().maxCoeff());
+    }
+}
+
+TEST_CASE("A single color is never split", "[partition]")
+{
+    std::vector<PixelSubset> subsets(1);
+    subsets[0].data = MatrixRgb::Constant(16, 3, 30);
+
+    partition(subsets);
+
+    CHECK(subsets.size() == 1);
+}
+
+TEST_CASE("Find closest pixel value", "[closest_pixel]")
+{
+    Pixel p(3);
+    Pixel p1(3), p2(3), p3(3);
+    std::vector<Pixel> palette;
+
+    p1 << 255, 0, 0;
+    p2 << 0, 102, 0;
+    p3 << 204, 255, 204;
+
+    palette.emplace_back(p1);
+    palette.emplace_back(p2);
+    palette.emplace_back(p3);
+
+    SECTION("Find closest pixel value to rgb(255, 0, 127)")
+    {
+        p << 255, 0, 127;
+
+        Pixel result = find_closest_pixel_value(p, palette);
+        CHECK(result == palette[0]);
+    }
+}
+
+TEST_CASE("Get reduced palette", "[reduce_palette]")
+{
+    std::vector<PixelSubset> subsets(2);
+    subsets[0].data.resize(2, 3);
+    subsets[0].data << 40, 50, 40,
+        60, 100, 60;
+    subsets[1].data = subsets[0].data;
+
+    std::vector<Pixel> palette = get_reduced_palette(subsets);
+
+    REQUIRE(palette.size() == 2);
+    CHECK(palette[0][0] == 50);
+    CHECK(palette[0][1] == 75);
+    CHECK(palette[0][2] == 50);
 }

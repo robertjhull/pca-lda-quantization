@@ -1,11 +1,18 @@
-#include "pch/cqt_pch.h"
+#include <algorithm>
+#include <cstdio>
+#include <iostream>
+#include <limits>
+#include <numeric>
 
-#include "shared.h"
 #include "quantization.h"
-#include "palette.h"
-#include "log.h"
 
-// #define NDEBUG
+static void print_progress(int completed, int total)
+{
+    const std::string bar(60, '-');
+    int filled = 60 * completed / total;
+    printf("\rPartitioning: %3d / %3d [%.*s%*s]", completed, total, filled, bar.c_str(), 60 - filled, "");
+    fflush(stdout);
+}
 
 /*
  * Calculates the variance-covariance matrix from the given pixel data. This is then used to determine
@@ -18,7 +25,8 @@ CovMatrix calculate_covariance_matrix(const Eigen::MatrixXd &data)
 
     mat.rowwise() -= data.colwise().mean();
 
-    covariance = (mat.transpose() * mat) / static_cast<double>(data.rows() - 1);
+    // max() keeps a one-pixel group at zero spread instead of 0/0.
+    covariance = (mat.transpose() * mat) / static_cast<double>(std::max<Eigen::Index>(data.rows() - 1, 1));
 
     return covariance;
 }
@@ -28,13 +36,11 @@ CovMatrix calculate_covariance_matrix(const Eigen::MatrixXd &data)
  */
 void get_largest_eigenv(const CovMatrix &covariance, double &largestEigenvalue, Eigen::VectorXd &largestEigenvector)
 {
-    int index;
-    Eigen::EigenSolver<CovMatrix> solver(covariance, true);
-    Eigen::MatrixXd eigenVectors = solver.eigenvectors().real();
-    Eigen::VectorXd eigenValues = solver.eigenvalues().real();
+    // A covariance matrix is symmetric: eigenvalues are real and sorted ascending, so the largest is last.
+    Eigen::SelfAdjointEigenSolver<CovMatrix> solver(covariance);
 
-    largestEigenvalue = eigenValues.maxCoeff(&index);
-    largestEigenvector = eigenVectors.col(index);
+    largestEigenvalue = solver.eigenvalues()(2);
+    largestEigenvector = solver.eigenvectors().col(2);
 }
 
 /*
@@ -92,20 +98,16 @@ int find_cutting_point_index(const Eigen::VectorXd &sortedPcaScores)
     return bestIndex;
 }
 
-// TODO: cleanup
-void sort_data_by_pca_score(MatrixRgb &pixels, Eigen::VectorXd pcaScores, MatrixRgb &sortedPixels, Eigen::VectorXd &sortedPcaScores)
+// Sorts the pixels and their scores together, in ascending score order.
+void sort_data_by_pca_score(const MatrixRgb &pixels, const Eigen::VectorXd &pcaScores, MatrixRgb &sortedPixels, Eigen::VectorXd &sortedPcaScores)
 {
-    // Sort the pixel indices by PCA score and use to slice into new matrix.
     std::vector<int> indices(pcaScores.size());
     std::iota(indices.begin(), indices.end(), 0);
     std::sort(indices.begin(), indices.end(), [&pcaScores](int i, int j)
-              { return pcaScores(i) < pcaScores(j); }); // doesn't work on MatrixXd, so we sort the indices instead
-    sortedPixels = pixels(indices, Eigen::all);
+              { return pcaScores(i) < pcaScores(j); });
 
-    // Sorting PCA scores in ascending order.
-    std::vector<double> scores(pcaScores.data(), pcaScores.data() + pcaScores.size());
-    std::sort(scores.begin(), scores.end()); // doesn't work on VectorXd, hence the conversion to vector and back
-    std::copy(scores.begin(), scores.end(), sortedPcaScores.data());
+    sortedPixels = pixels(indices, Eigen::all);
+    sortedPcaScores = pcaScores(indices);
 }
 
 /*
@@ -125,13 +127,11 @@ int determine_optimal_subset(std::vector<PixelSubset> &subsets)
 {
     double value;
     double largestValue = 0;
-    double largestSubsetIndex = 0;
+    int largestSubsetIndex = 0;
 
     for (unsigned x = 0; x < subsets.size(); ++x)
     {
-        subsets[x].covariance = calculate_covariance_matrix(subsets[x].data);
-
-        get_largest_eigenv(subsets[x].covariance, subsets[x].largestEigenvalue, subsets[x].largestEigenvector);
+        get_largest_eigenv(calculate_covariance_matrix(subsets[x].data), subsets[x].largestEigenvalue, subsets[x].largestEigenvector);
 
         value = subsets[x].largestEigenvalue * subsets[x].data.rows();
 
@@ -148,11 +148,9 @@ int determine_optimal_subset(std::vector<PixelSubset> &subsets)
 /*
  * Utilizes Linear Discriminant Analysis (LDA) to select an optimal subset of pixels out of the data and partition
  * it on the basis of the of the PCA scores that maximize the separability.
- * TODO: cleanup
  */
 void partition(std::vector<PixelSubset> &subsets)
 {
-    // idea: store indices of subsets and use those speed up palette mapping
     int subsetIndex = determine_optimal_subset(subsets);
 
     // Nothing left to split: every group is a single color.
@@ -162,7 +160,7 @@ void partition(std::vector<PixelSubset> &subsets)
     Eigen::VectorXd pcaScores = calculate_pca_scores(subsets[subsetIndex]);
 
     MatrixRgb sortedPixels;
-    Eigen::VectorXd sortedPcaScores(pcaScores.size());
+    Eigen::VectorXd sortedPcaScores;
 
     sort_data_by_pca_score(subsets[subsetIndex].data, pcaScores, sortedPixels, sortedPcaScores);
 
@@ -178,39 +176,67 @@ void partition(std::vector<PixelSubset> &subsets)
     subsets.emplace_back(pixelSubsetB);
 }
 
+std::vector<Pixel> get_reduced_palette(const std::vector<PixelSubset> &subsets)
+{
+    std::cout << "\nReducing palette...";
+
+    std::vector<Pixel> palette;
+
+    for (const PixelSubset &subset : subsets)
+    {
+        palette.emplace_back(subset.data.colwise().mean());
+    }
+
+    std::cout << " done." << std::endl;
+
+    return palette;
+}
+
+Pixel find_closest_pixel_value(const Pixel &targetColor, const std::vector<Pixel> &colorPalette)
+{
+    int closestIndex = 0;
+    double minDistance = std::numeric_limits<double>::max();
+
+    for (unsigned i = 0; i < colorPalette.size(); ++i)
+    {
+        // Squared distance ranks colors the same as distance, without the sqrt.
+        double distance = (targetColor - colorPalette[i]).squaredNorm();
+        if (distance < minDistance)
+        {
+            minDistance = distance;
+            closestIndex = i;
+        }
+    }
+
+    return colorPalette[closestIndex];
+}
+
+void map_to_palette(MatrixRgb &originalImage, const std::vector<Pixel> &palette)
+{
+    for (Eigen::Index pixel = 0; pixel < originalImage.rows(); ++pixel)
+    {
+        originalImage.row(pixel) = find_closest_pixel_value(originalImage.row(pixel), palette);
+    }
+}
+
 /*
     Color quantization method based on principal component analysis and linear discriminant analysis
     for palette-based image generation.
 */
 void quantize(MatrixRgb &originalImage, const Options &options)
 {
-    std::vector<PixelSubset> subsets;
+    std::cout << "Image: " << options.filename << std::endl;
+    std::cout << "Dimensions: " << options.width << "x" << options.height << "px" << std::endl;
+    std::cout << "Target number of colors: " << options.targetNumColors << std::endl;
 
-    LogInfo(options, (FILENAME | DIMENSIONS | TARGET_NCOLORS));
+    // Start with every pixel in one subset. Each partition adds at most one more.
+    std::vector<PixelSubset> subsets(1);
+    subsets[0].data = originalImage;
 
-#ifdef LOG_TIME
-    std::chrono::_V2::system_clock::time_point start, stop;
-    start = std::chrono::high_resolution_clock::now();
-#endif
-
-    // Initialize the vector for holding matrix subsets with the original matrix as the first element.
-    PixelSubset initialSubset;
-    initialSubset.data = originalImage;
-    subsets.emplace_back(initialSubset);
-
-    unsigned safeguard = 0;
-
-    while (subsets.size() < options.targetNumColors)
+    for (unsigned colors = 1; colors < options.targetNumColors; ++colors)
     {
-        // Loop should only execute N times for N colors.
-        if (safeguard > options.targetNumColors)
-            break;
-
         partition(subsets);
-
-        printProgress("Partitioning", subsets.size(), options.targetNumColors);
-
-        safeguard++;
+        print_progress(subsets.size(), options.targetNumColors);
     }
 
     // Get the reduced color palette from the partitioned subsets.
@@ -218,14 +244,5 @@ void quantize(MatrixRgb &originalImage, const Options &options)
 
     map_to_palette(originalImage, palette);
 
-// OPTIONAL LOGGING
-#ifndef LOG_TIME
     std::cout << "Finished." << std::endl;
-#endif
-#ifdef LOG_TIME
-    stop = chrono::high_resolution_clock::now();
-    // Print execution time in seconds
-    auto duration = std::chrono::duration_cast<std::chrono::seconds>(stop - start);
-    std::cout << "Finished color quantization to " << options.targetNumColors << " colors finished in " << duration.count() << " seconds." << std::endl;
-#endif
 }

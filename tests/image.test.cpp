@@ -1,11 +1,8 @@
-#include "pch/cqt_pch.h"
-
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "src/shared.h"
-#include "src/image.h"
-#include "src/lodepng.h"
+#include "image.h"
+#include "lodepng.h"
 
 TEST_CASE("Import .png and convert to Eigen Matrix", "[png_import]")
 {
@@ -42,4 +39,10 @@ TEST_CASE("Convert Eigen matrix to vector<unsigned char>", "[matrix_to_vector]")
     {
         CHECK(static_cast<double>(v[i]) == m.row(static_cast<int>(i / 3))(i % 3));
     }
+}
+
+TEST_CASE("Loading a missing file throws", "[png_import]")
+{
+    unsigned width, height;
+    CHECK_THROWS_AS(import_png_as_matrix("does-not-exist.png", width, height), std::runtime_error);
 }

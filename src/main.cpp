@@ -1,17 +1,9 @@
-#include "pch/cqt_pch.h"
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
 
-#include "shared.h"
 #include "image.h"
 #include "quantization.h"
-
-int execute(Options &options)
-{
-    MatrixRgb matrixRgb = import_png_as_matrix(options.filename.c_str(), options.width, options.height);
-
-    quantize(matrixRgb, options);
-
-    return write_image_to_file(options.outputFileName.c_str(), matrixRgb, options.width, options.height);
-}
 
 int main(int argc, char *argv[])
 {
@@ -34,7 +26,11 @@ int main(int argc, char *argv[])
     Options options{imagePath, static_cast<unsigned>(numberOfColors), "output.png"};
     try
     {
-        return execute(options);
+        MatrixRgb image = import_png_as_matrix(options.filename.c_str(), options.width, options.height);
+
+        quantize(image, options);
+
+        return write_image_to_file(options.outputFileName.c_str(), image, options.width, options.height);
     }
     catch (const std::runtime_error &error)
     {
