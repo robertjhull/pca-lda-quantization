@@ -1,9 +1,18 @@
-# Color Quantization Tool
+# PCA + LDA Quantization 
 
 Reduces amount of colors in an image while attempting to retain image quality.
 
-![before](https://github.com/robertjhull/color-quantization-tool/assets/67487694/d73da1f7-a2a8-4503-9304-fe0c31e9693a)
-![after](https://github.com/robertjhull/color-quantization-tool/assets/67487694/23fabb41-8f76-4e5c-ad41-49ab1b6e8ff9)
+**Original**
+
+![Two parrots, original photo](images/parrots.png)
+
+**16 colors**
+
+![The same photo reduced to 16 colors](images/parrots-16.png)
+
+**8 colors**
+
+![The same photo reduced to 8 colors](images/parrots-8.png)
 
 ## Building
 
